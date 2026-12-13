@@ -34,6 +34,7 @@ import subprocess
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 PKG = ROOT / "PythonAPI" / "pycocotools"
@@ -79,10 +80,83 @@ def mutmut_config(test_selection: str) -> str:
     )
 
 
+def validate_workspace(work: Path) -> Path:
+    """Restrict cleanup to named directories inside .mutation."""
+    mutation_root = ROOT / ".mutation"
+
+    if mutation_root.is_symlink():
+        raise ValueError("The mutation root must not be a symlink.")
+
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", work.name):
+        raise ValueError(f"Invalid experiment label: {work.name!r}")
+
+    if work.parent != mutation_root:
+        raise ValueError("Workspace must be directly inside .mutation/.")
+
+    if work.is_symlink():
+        raise ValueError("The mutation workspace must not be a symlink.")
+
+    resolved = work.resolve()
+
+    if resolved.parent != mutation_root.resolve():
+        raise ValueError("Workspace resolves outside .mutation/.")
+
+    return resolved
+
+
+def archive_workspace(work: Path) -> Path | None:
+    """Preserve previous mutation evidence before rebuilding a workspace."""
+    work = validate_workspace(work)
+
+    if not work.exists():
+        return None
+
+    history = ROOT / ".mutation" / ".history"
+
+    if history.is_symlink():
+        raise ValueError("The mutation history directory must not be a symlink.")
+
+    history.mkdir(parents=True, exist_ok=True)
+
+    timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    archive = history / f"{work.name}_{timestamp}.zip"
+
+    report = ROOT / "reports" / "mutation" / f"{work.name}.json"
+    mutated = work / "mutants" / "pycocotools"
+
+    files = [
+        report,
+        work / "mutmut-run.log",
+        work / "pyproject.toml",
+        work / "pytest.ini",
+        mutated / "cocoeval.py",
+        mutated / "cocoeval.py.meta",
+        mutated / "cocoeval.py.spans",
+    ]
+
+    files.extend((work / "tests").rglob("*.py"))
+
+    with ZipFile(archive, "x", ZIP_DEFLATED) as z:
+        for file in files:
+            if file.is_file() and not file.is_symlink():
+                if not file.resolve().is_relative_to(ROOT.resolve()):
+                    raise ValueError("Archive source is outside the project.")
+                z.write(file, file.relative_to(ROOT))
+
+    with ZipFile(archive) as z:
+        if z.testzip() is not None:
+            raise OSError("Mutation archive verification failed.")
+
+    return archive
+
+
 def build_workspace(work: Path, test_dirs: list[Path]) -> None:
+    work = validate_workspace(work)
     if not any(PKG.glob("_mask*.so")) and not any(PKG.glob("_mask*.pyd")):
         sys.exit("The C extension is not built. Run `make build` first.")
     if work.exists():
+        archive = archive_workspace(work)
+        print(f"Previous experiment archived: {archive}")
         shutil.rmtree(work)
     ignore = shutil.ignore_patterns("__pycache__", "*.pyc", "build")
     shutil.copytree(PKG, work / "pycocotools", ignore=ignore)
@@ -103,24 +177,61 @@ def function_of(mutant: str) -> str:
 
 
 def read_equivalent() -> dict[str, str]:
+    """Read human-reviewed equivalent mutants and their reasons."""
+
     if not EQUIVALENT_FILE.exists():
         return {}
+
     out = {}
-    for line in EQUIVALENT_FILE.read_text().splitlines():
+
+    for number, line in enumerate(EQUIVALENT_FILE.read_text().splitlines(), 1):
         name, _, reason = line.partition("#")
-        if name.strip():
-            out[name.strip()] = reason.strip()
+
+        name = name.strip()
+        reason = reason.strip()
+
+        if not name:
+            continue
+
+        if not reason:
+            raise ValueError(f"equivalent.txt line {number}: missing justification")
+
+        if name in out:
+            raise ValueError(f"equivalent.txt line {number}: duplicate mutant {name}")
+
+        out[name] = reason
+
     return out
 
 
 def summarize(codes: dict[str, int | None], equivalent: dict[str, str]) -> dict:
+    for name, reason in equivalent.items():
+        if not reason.strip():
+            raise ValueError(f"Missing justification for mutant: {name}")
+
+        if name not in codes:
+            raise ValueError(f"Unknown equivalent mutant: {name}")
+
+        if function_of(name) in OUT_OF_SCOPE_FUNCTIONS:
+            raise ValueError(f"Cannot exclude an out-of-scope mutant: {name}")
+
+        if codes[name] != 0:
+            raise ValueError(f"Only surviving mutants can be excluded: {name}")
     per_function: dict[str, Counter] = defaultdict(Counter)
     in_scope, out_of_scope, total = Counter(), Counter(), Counter()
+    individual: dict[str, dict] = {}
     for mutant, code in codes.items():
         status = "not_run" if code is None else STATUS.get(code, f"exit_{code}")
         if mutant in equivalent:
             status = "equivalent"
         fn = function_of(mutant)
+        individual[mutant] = {
+            "function": fn,
+            "exit_code": code,
+            "status": status,
+            "in_scope": fn not in OUT_OF_SCOPE_FUNCTIONS,
+            "equivalent_reason": equivalent.get(mutant),
+        }
         per_function[fn][status] += 1
         total[status] += 1
         (out_of_scope if fn in OUT_OF_SCOPE_FUNCTIONS else in_scope)[status] += 1
@@ -135,8 +246,54 @@ def summarize(codes: dict[str, int | None], equivalent: dict[str, str]) -> dict:
         "in_scope": {"mutants": sum(in_scope.values()), **dict(in_scope), "score": score(in_scope)},
         "out_of_scope": {"functions": sorted(OUT_OF_SCOPE_FUNCTIONS), "mutants": sum(out_of_scope.values())},
         "score_all_mutants": score(total),
+        "individual_mutants": individual,
         "per_function": {fn: dict(c) for fn, c in sorted(per_function.items())},
     }
+
+
+def validate_mutation_result(
+    label: str,
+    returncode: int,
+    codes: dict[str, int | None],
+    output: str,
+) -> bool:
+    """Validate experiment completion and identify a zero-coverage baseline."""
+
+    if not isinstance(codes, dict) or not codes:
+        raise ValueError("No mutation results were recorded.")
+
+    if not all(
+        isinstance(name, str) and name and (code is None or type(code) is int) for name, code in codes.items()
+    ):
+        raise ValueError("Invalid mutation result format.")
+
+    no_coverage_message = "could not find any test case for any mutant"
+
+    expected_baseline = (
+        label == "baseline"
+        and returncode == 1
+        and no_coverage_message in output
+        and all(code is None for code in codes.values())
+    )
+
+    if expected_baseline:
+        return True
+
+    if returncode != 0:
+        raise ValueError(f"Unexpected mutmut failure with exit code {returncode}.")
+
+    if any(code is None for code in codes.values()):
+        raise ValueError("Incomplete mutation experiment.")
+
+    unknown_codes = {code for code in codes.values() if code not in STATUS}
+
+    if unknown_codes:
+        raise ValueError(f"Unknown mutation exit codes: {unknown_codes}")
+
+    if not any(STATUS.get(code) in {"killed", "survived"} for code in codes.values()):
+        raise ValueError("No mutants were evaluated successfully.")
+
+    return False
 
 
 def main() -> int:
@@ -147,6 +304,10 @@ def main() -> int:
     args = ap.parse_args()
     test_dirs = [(ROOT / t).resolve() for t in (args.tests or [Path("tests")])]
     label = args.label or test_dirs[0].name
+
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", label):
+        ap.error("Experiment labels must contain only letters, digits, underscores or hyphens.")
+
     work = ROOT / ".mutation" / label
 
     build_workspace(work, test_dirs)
@@ -162,8 +323,33 @@ def main() -> int:
     if not meta.exists():
         print((proc.stdout + proc.stderr)[-2000:], file=sys.stderr)
         sys.exit(f"mutmut produced no results (exit {proc.returncode}); log: {work / 'mutmut-run.log'}")
-    codes = json.loads(meta.read_text()).get("exit_code_by_key", {})
-    no_test_reached = proc.returncode != 0 and "consider opening an issue" in proc.stdout + proc.stderr
+    try:
+        metadata = json.loads(meta.read_text())
+
+        if not isinstance(metadata, dict):
+            raise ValueError("Invalid mutation metadata.")
+
+        codes = metadata.get("exit_code_by_key", {})
+
+        no_test_reached = validate_mutation_result(
+            label=label,
+            returncode=proc.returncode,
+            codes=codes,
+            output=proc.stdout + proc.stderr,
+        )
+        exclusions = {} if label in {"baseline", "smoke"} else read_equivalent()
+
+        summary = summarize(codes, exclusions)
+    except (ValueError, OSError) as exc:
+        print(
+            f"Mutation experiment failed: {exc}",
+            file=sys.stderr,
+        )
+        print(
+            f"See log: {work / 'mutmut-run.log'}",
+            file=sys.stderr,
+        )
+        return 1
     report = {
         "label": label,
         "date": started.isoformat(timespec="seconds"),
@@ -176,7 +362,7 @@ def main() -> int:
         "note": "No test reached cocoeval.py, so mutmut stopped before running mutants."
         if no_test_reached
         else "",
-        **summarize(codes, read_equivalent()),
+        **summary,
     }
     out = ROOT / "reports" / "mutation" / f"{label}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
