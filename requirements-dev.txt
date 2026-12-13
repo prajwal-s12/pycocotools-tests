@@ -1,0 +1,9 @@
+# Development and verification dependencies for pycocotools-tests
+# Reference environment: Python 3.11.18
+
+numpy==2.4.6
+Cython==3.3.2
+setuptools==84.2.1
+pytest==9.2.0
+mutmut==3.10.0
+ruff==0.17.6

@@ -1,3 +1,4 @@
+PYTHON ?= python3.11
 VENV ?= .venv
 PY   := $(VENV)/bin/python
 BASE ?= 2971b0430e0990f119c60c8708ca66d4a5fed5d0
@@ -5,8 +6,8 @@ BASE ?= 2971b0430e0990f119c60c8708ca66d4a5fed5d0
 .PHONY: setup build test lint fmt spec-refs spec-s1 spec-all mutation baseline check-tools check-kit done
 
 setup:
-	python3 -m venv $(VENV)
-	$(PY) -m pip install -q "numpy>=2,<3" "cython>=3.1" "setuptools>=70.1" pytest mutmut ruff
+	$(PYTHON) -m venv $(VENV)
+	$(PY) -m pip install -q -r requirements-dev.txt
 	$(MAKE) build
 
 build:
