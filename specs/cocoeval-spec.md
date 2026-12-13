@@ -4,9 +4,21 @@
 (fork commit `2971b04`, PyPI 2.0.11) and `common/maskApi.c`. Owner: Samyuktha Suresh.
 Drafted with Claude Code; every rule still needs a human read against the code (see "Review" below).
 
-This spec describes the **current behaviour**, quirks included. A test pins what the code does today
-and names the rule it checks. Where today's behaviour looks wrong (marked **Quirk**), we test it as it
-is and raise it with the maintainer; we do not change `cocoeval.py`.
+This specification covers COCO bounding-box evaluation using the default evaluation parameters unless stated otherwise.
+
+It distinguishes between:
+
+- **Mathematical requirements:** evaluation behaviour that can be independently derived from the metric definitions and
+  verified using hand-computed examples.
+
+- **Characterization requirements:** implementation-specific behaviour observed in upstream commit `2971b04`. These rules
+  document existing behaviour for regression testing without claiming that every implementation choice is desirable.
+
+R7 and the exceptional call-order behaviour in R15 are characterization requirements. Implementation-specific details
+elsewhere are identified explicitly.
+
+When the implementation disagrees with an independently derived expected result, the discrepancy must be investigated
+and documented. The agent must not modify the original implementation or silently change the expected result.
 
 Hand-computed examples for these rules are in [cocoeval-examples.md](cocoeval-examples.md).
 
@@ -24,7 +36,10 @@ maxDets values.
 - For a GT, the `area` **field** decides its area range (R8), not `w * h`.
 - Images evaluated: `params.imgIds` (default: all GT images, sorted). Categories: `params.catIds`
   (default: all GT categories, sorted). Duplicate ids are removed (`np.unique`).
-- Dets on images or categories outside these lists are not evaluated.
+- Detections referencing image IDs absent from the COCO ground-truth image list are rejected by `loadRes()`.
+- Valid images and categories excluded by the evaluation parameters do not contribute to the default category-aware evaluation.
+- Tests use valid bounding boxes with positive width and height and positive, unique annotation IDs within each dataset.
+- Empty detection datasets must be constructed separately because the current `loadRes([])` implementation cannot process an empty list.
 
 ## Matching one image and category
 
@@ -34,10 +49,13 @@ maxDets values.
   A det lying fully inside a crowd region has IoU 1 with it.
 
 ### R3 IoU thresholds
-- `T = 10` thresholds: 0.50, 0.55, ..., 0.95 (`np.linspace`). The value printed as 0.90 is stored as
-  0.8999999999999999.
-- A det can match a GT at threshold `t` if IoU >= `t` (greater **or equal**). The working threshold is
-  `min(t, 1 - 1e-10)`.
+
+- The default evaluation uses ten IoU thresholds from 0.50 through 0.95 in increments of 0.05.
+- A detection is eligible for matching when its IoU is greater than or equal to the evaluation threshold.
+- Equality is included. An IoU of exactly 0.50 qualifies at threshold 0.50 but does not qualify at threshold 0.55.
+- A detection with IoU 0.49 does not qualify at any default threshold.
+- For one ordinary ground-truth object and one prediction with IoU exactly 0.50, the expected AP is 0.10, AP50 is 1 and AP75 is 0.
+- Implementation detail: the working threshold is capped at `1 - 1e-10`. Floating-point representations of generated thresholds may differ slightly from their decimal notation.
 
 ### R4 Order of detections and ties
 - Within an image and category, dets are taken in descending `score`.
@@ -46,13 +64,17 @@ maxDets values.
 - **Quirk:** with tied scores, the result depends on the order of the input list (example E3).
 
 ### R5 Greedy matching
-At each threshold, in the order of R4, each det is matched to at most one GT:
-- Candidates are GTs not yet matched at this threshold. A crowd GT stays a candidate after it is matched.
-- Among candidates with IoU >= the threshold, the det takes the one with the highest IoU. On equal IoU,
-  the later GT in the (ignore-sorted) GT list wins, because the comparison is `<`.
-- GTs are sorted so that non-ignored ones come first. Once a det has a non-ignored candidate, it stops
-  before reaching ignored GTs: a real GT is preferred over a crowd or out-of-range one.
-- A det that matches nothing is unmatched at that threshold.
+
+At each IoU threshold:
+
+- Detections are processed in descending confidence order.
+- Each detection can match at most one ground-truth object.
+- Each ordinary ground-truth object can match at most one detection. Crowd ground truths may match multiple detections.
+- Eligible non-ignored ground truths take priority over ignored ground truths.
+- Among eligible candidates of the same priority, the candidate with the highest IoU is selected.
+- If two candidates of the same priority have equal IoU, the later candidate in the stable, ignore-sorted ground-truth list is selected.
+- Matching decisions are greedy. Previously assigned detections are not reassigned to maximize the total number of matches.
+- Matching is performed independently at every IoU threshold.
 
 ### R6 Crowd regions
 - A GT with `iscrowd=1` is ignored: it does not count towards recall.
@@ -68,7 +90,10 @@ At each threshold, in the order of R4, each det is matched to at most one GT:
 - Four ranges: `all` [0, 1e10], `small` [0, 32²], `medium` [32², 96²], `large` [96², 1e10].
 - Both bounds are inclusive: area 1024 (32²) is small **and** medium; 9216 (96²) is medium and large (E6).
 - When evaluating one range:
-  - GTs outside the range are ignored, like crowd GTs (R6).
+  - Ground truths outside the selected area range are ignored for scoring. An out-of-range ordinary ground truth retains
+    ordinary IoU and one-to-one matching behaviour.
+  - Crowd-specific overlap and multiple-matching behaviour
+    applies only to ground truths marked `iscrowd=1`.
   - Dets matched to an ignored GT are ignored.
   - **Unmatched** dets outside the range are ignored. Unmatched dets inside the range are false positives.
 
@@ -87,7 +112,13 @@ For each threshold, category, area range and maxDets value:
 - `npig` is the number of non-ignored GTs over all evaluated images.
 - After the k-th det: recall = cumTP / npig, precision = cumTP / (cumTP + cumFP + ε), with
   ε = `np.spacing(1)` ≈ 2.2e-16.
-- So a perfect precision is 1 - 2.2e-16, not exactly 1. Tests must compare with a tolerance.
+- The implementation adds `np.spacing(1)` to the precision
+  denominator. Consequently, a mathematically perfect
+  precision may be represented as exactly 1 or a value
+  slightly below 1, depending on floating-point rounding.
+- Numerical assertions must use an appropriate tolerance,
+  such as `pytest.approx`, rather than relying on exact
+  floating-point equality.
 
 ### R11 101-point interpolated AP
 - Precision is first made non-increasing from the right: p[i] = max(p[i:]).
@@ -99,11 +130,20 @@ For each threshold, category, area range and maxDets value:
 - Recall for one combination is the recall after the last counted det: 0 if no det counts.
 
 ### R12 Missing data
-- If a category has no non-ignored GT for an area range (npig = 0), its precision and recall are -1 for
-  that range. Averages leave it out. Dets in such a category cost nothing (E9).
-- An image-category pair with neither GT nor dets is skipped.
-- A det on an image that has no GT of its category is a false positive, if that category has GT
-  elsewhere (E8).
+
+- If no eligible ground-truth object exists for a category
+  and area range across all evaluated images, precision and
+  recall remain -1 and are excluded from averages.
+- If eligible ground truths exist but there are no counted
+  detections, precision and recall are zero.
+- An image-category pair containing neither ground truths
+  nor detections is skipped before area filtering.
+- A non-ignored detection on an image with no ground truth
+  of its category contributes a false positive when eligible
+  ground truths for that category exist elsewhere in the
+  evaluated dataset.
+- An unmatched detection outside the selected area range
+  is ignored according to R8.
 
 ## Summary numbers
 
@@ -134,6 +174,13 @@ For each threshold, category, area range and maxDets value:
 - For `bbox` and `segm` the defaults are the values in R3, R8, R9 and R11, with `useCats = 1`.
 - With `useCats = 0`, all categories are pooled into one: a det may match a GT of another category.
 - The deprecated `useSegm`: if it is not `None`, then 1 means `segm` and any other value means `bbox`.
+- Omitting `iouType` uses the constructor default `segm`.
+- Explicitly passing `None` or an empty string prints a
+  warning and subsequently raises an exception.
+- The twelve summary statistics in R13 assume the default
+  detection limits, area labels and evaluation configuration.
+- Arbitrary custom summary configurations are outside the
+  scope of feature 1 unless explicitly specified.
 
 ### R15 Call order
 - `summarize()` before `accumulate()` raises `Exception('Please run accumulate() first')`.

@@ -25,10 +25,81 @@ def sh(cmd: list[str]) -> subprocess.CompletedProcess:
     return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
 
 
+def check_integrity(base: str) -> tuple[bool, list[str]]:
+    """Check that the original implementation is unchanged."""
+
+    reference = sh(
+        [
+            "git",
+            "rev-parse",
+            "--verify",
+            f"{base}^{{commit}}",
+        ]
+    )
+
+    if reference.returncode != 0:
+        return False, [f"Invalid Git reference: {base}"]
+
+    commit = reference.stdout.strip()
+
+    diff = sh(
+        [
+            "git",
+            "diff",
+            "--name-only",
+            commit,
+            "--",
+            *PROTECTED,
+        ]
+    )
+
+    if diff.returncode != 0:
+        return False, [diff.stderr.strip() or "Git diff failed"]
+
+    status = sh(
+        [
+            "git",
+            "status",
+            "--porcelain",
+            "--untracked-files=all",
+            "--",
+            *PROTECTED,
+        ]
+    )
+
+    if status.returncode != 0:
+        return False, [status.stderr.strip() or "Git status failed"]
+
+    changed = set(diff.stdout.splitlines())
+
+    changed.update(line[3:] for line in status.stdout.splitlines() if line.strip())
+
+    if changed:
+        return False, sorted(changed)
+
+    return True, ["0 files changed"]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--base", default="master", help="branch the source must not differ from")
+    ap.add_argument(
+        "--base",
+        default="2971b0430e0990f119c60c8708ca66d4a5fed5d0",
+        help="Original upstream commit or comparison reference",
+    )
+    ap.add_argument(
+        "--integrity-only",
+        action="store_true",
+        help="Check original source integrity without running mutation testing",
+    )
     args = ap.parse_args()
+    if args.integrity_only:
+        passed, details = check_integrity(args.base)
+
+        for detail in details:
+            print(f"{'PASS' if passed else 'FAIL'}: {detail}")
+
+        return 0 if passed else 1
     rows = []
 
     r = sh([PY, "-m", "pytest", "-q"])
@@ -48,14 +119,25 @@ def main() -> int:
         )
     )
 
-    committed = sh(["git", "diff", "--name-only", args.base, "--", *PROTECTED]).stdout.split()
-    local = sh(["git", "status", "--porcelain", "--", *PROTECTED]).stdout.splitlines()
-    changed = sorted(set(committed) | {line[3:] for line in local})
-    rows.append(("count", "0 files changed in " + ", ".join(PROTECTED), not changed, [str(len(changed))]))
+    integrity_ok, integrity_details = check_integrity(args.base)
 
-    r = sh([PY, "tools/spec_refs.py"])
     rows.append(
-        ("count", "0 tests without a spec rule", r.returncode == 0, r.stdout.strip().splitlines()[-1:])
+        (
+            "count",
+            "Original implementation unchanged",
+            integrity_ok,
+            integrity_details,
+        )
+    )
+
+    r = sh([PY, "tools/spec_refs.py", "--scope", "all"])
+    rows.append(
+        (
+            "count",
+            "Valid references and all rules covered",
+            r.returncode == 0,
+            r.stdout.strip().splitlines()[-1:],
+        )
     )
 
     for kind, what, ok, detail in rows:

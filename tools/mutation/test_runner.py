@@ -1,5 +1,6 @@
 """Regression tests for the mutation testing infrastructure."""
 
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -142,3 +143,50 @@ class TestRunner(TestCase):
 
         with self.assertRaises(ValueError):
             run.summarize(codes, {"a": " "})
+
+    def test_baseline_selects_only_upstream_tests(self):
+        upstream = (run.ROOT / "tests" / "test_cases.py").resolve()
+
+        arguments = [
+            "run.py",
+            "--label",
+            "baseline",
+        ]
+
+        with (
+            patch.object(sys, "argv", arguments),
+            patch.object(
+                run,
+                "build_workspace",
+                side_effect=RuntimeError("Selection verified"),
+            ) as build,
+            self.assertRaisesRegex(
+                RuntimeError,
+                "Selection verified",
+            ),
+        ):
+            run.main()
+
+        build.assert_called_once_with(
+            run.ROOT / ".mutation" / "baseline",
+            [upstream],
+        )
+
+    def test_baseline_rejects_other_test_sources(self):
+        arguments = [
+            "run.py",
+            "--label",
+            "baseline",
+            "--tests",
+            "tools/mutation/smoke",
+        ]
+
+        with (
+            patch.object(sys, "argv", arguments),
+            patch.object(run, "build_workspace") as build,
+            self.assertRaises(SystemExit) as error,
+        ):
+            run.main()
+
+        self.assertEqual(error.exception.code, 2)
+        build.assert_not_called()

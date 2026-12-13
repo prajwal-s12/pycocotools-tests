@@ -1,40 +1,57 @@
 VENV ?= .venv
 PY   := $(VENV)/bin/python
-BASE ?= master
+BASE ?= 2971b0430e0990f119c60c8708ca66d4a5fed5d0
 
-.PHONY: setup build test lint fmt spec-refs mutation baseline check-kit done
+.PHONY: setup build test lint fmt spec-refs spec-s1 spec-all mutation baseline check-tools check-kit done
 
-setup:            ## create .venv, install tools, build the C extension
+setup:
 	python3 -m venv $(VENV)
 	$(PY) -m pip install -q "numpy>=2,<3" "cython>=3.1" "setuptools>=70.1" pytest mutmut ruff
 	$(MAKE) build
 
-build:            ## compile pycocotools/_mask in place (needs a C compiler)
+build:
 	cd PythonAPI && ../$(PY) setup.py build_ext --inplace -q && rm -rf build
 
-test:             ## run all tests on the unmodified package (the stop hook calls this)
+test:
 	$(PY) -m pytest
 
-lint:             ## ruff on our own files only (tests/test_cocoeval*.py, tools/)
+lint:
 	$(PY) -m ruff check .
 	$(PY) -m ruff format --check .
 
-fmt:              ## auto-fix lint issues and format our own files
-	$(PY) -m ruff check --fix .
-	$(PY) -m ruff format .
+fmt:
+	$(PY) -m ruff check --fix tests/
+	$(PY) -m ruff format tests/
 
-spec-refs:        ## every test names an existing rule of specs/cocoeval-spec.md
-	$(PY) tools/spec_refs.py
+spec-refs:
+	$(PY) tools/spec_refs.py --scope references
 
-mutation:         ## mutation score of cocoeval.py for tests/ -> reports/mutation/tests.json
-	$(PY) tools/mutation/run.py
+spec-s1:
+	$(PY) tools/spec_refs.py --scope s1
 
-baseline:         ## mutation score with upstream's tests only -> reports/mutation/baseline.json
-	$(PY) tools/mutation/run.py --label baseline
+spec-all:
+	$(PY) tools/spec_refs.py --scope all
 
-check-kit:        ## test the hooks and the mutation pipeline themselves
-	$(PY) -m pytest tools/agent_hooks/test_hooks.py
+mutation:
+	$(PY) tools/mutation/run.py --tests tests --label tests
+
+baseline:
+	$(PY) tools/mutation/run.py --tests tests/test_cases.py --label baseline
+
+check-tools:
+	$(PY) -m pytest tools/agent_hooks/test_hooks.py tools/mutation/test_runner.py
+
+check-kit: check-tools
 	$(PY) tools/mutation/run.py --tests tools/mutation/smoke --label smoke
 
-done:             ## the machine-checkable "Done when" of specs/feature-1-bbox-tests.md
+done:
 	$(PY) tools/done.py --base $(BASE)
+
+.PHONY: integrity m1
+
+integrity:
+	$(PY) tools/done.py --base $(BASE) --integrity-only
+
+m1: check-tools test lint integrity spec-s1
+	@echo "PASS: M1 automated slice checks completed."
+	@echo "Run make mutation separately to demonstrate fault detection."

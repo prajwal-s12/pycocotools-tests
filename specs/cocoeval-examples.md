@@ -3,10 +3,16 @@
 Each example is small enough to work out on paper from [cocoeval-spec.md](cocoeval-spec.md) alone.
 That is the point: the expected values must not come from running the code (M0 feedback, item 2).
 
-**How these were made.** Drafted with Claude Code on 10.12.2026 and worked out by hand from the rules.
-They were then cross-checked once against pycocotools 2.0.11 (fork commit `2971b04`): all 14 cases
-(E1-E11 with their a/b variants) agree.
-Before M1 a team member re-derives each one by hand and initials the table at the end.
+**How these were made.** Examples E1–E11 were initially
+drafted with Claude Code on 10.12.2026. Examples E12–E14
+were added during a subsequent Codex-assisted review.
+
+Expected results are derived from the mathematical rules.
+All 17 cases, including the a/b variants, have been
+cross-checked against the implementation at commit 2971b04.
+
+Independent human verification is recorded separately
+in the review table below.
 
 **Setup used by all examples** unless stated otherwise:
 - One image (id 1, 200×200) and one category (id 1).
@@ -101,8 +107,63 @@ Before M1 a team member re-derives each one by hand and initials the table at th
 - Only one of the two GTs is found: npig = 2, recall 0.5, which reaches levels 0.00..0.50.
   AP = 51/101 ≈ 0.50495, AR100 = 0.5.
 
+### E12. Exact IoU threshold (R2, R3)
+
+- GT: [10, 10, 40, 40].
+- Detection: [10, 10, 20, 40], confidence 0.9.
+- Intersection = 20 × 40 = 800.
+- Union = 1600.
+- IoU = 800 / 1600 = 0.50.
+- Exactly one of ten thresholds qualifies.
+- Expected: AP = 0.10, AP50 = 1, AP75 = 0,
+  AR100 = 0.10.
+
+### E13. Precision interpolation (R4, R10, R11)
+
+- GT1: [10, 10, 40, 40].
+- GT2: [100, 100, 40, 40].
+- Detections:
+  - GT1, confidence 0.95.
+  - [150, 150, 40, 40], confidence 0.90.
+  - GT2, confidence 0.80.
+- Ranked outcomes: TP, FP, TP.
+- Cumulative TP: [1, 1, 2].
+- Cumulative FP: [0, 1, 1].
+- Recall: [0.5, 0.5, 1].
+- Precision: [1, 0.5, 2/3].
+- Interpolated precision: [1, 2/3, 2/3].
+- Expected AP = (51 × 1 + 50 × 2/3) / 101
+  ≈ 0.83498.
+- Expected AR1 = 0.5, AR10 = AR100 = 1.
+
+### E14. Ground truth without predictions (R12, R13)
+
+- One image and one category.
+- GT: [10, 10, 40, 40].
+- No detections.
+- Construct an empty COCO detection dataset with matching
+  image and category metadata and an empty annotations list.
+- Eligible ground-truth count = 1.
+- True positives = 0.
+- Expected: AP = AP50 = AP75 = APm = 0.
+- Expected: AR1 = AR10 = AR100 = ARm = 0.
+- Expected: APs = APl = ARs = ARl = -1.
+
 ---
 
-| example | re-derived by hand by | date | agrees? |
+| Example | Independently verified by | Date | Agrees? |
 |---|---|---|---|
-| E1-E11 | | | |
+| E1 | | | |
+| E2a, E2b | | | |
+| E3a, E3b | | | |
+| E4a, E4b | | | |
+| E5 | | | |
+| E6 | | | |
+| E7 | | | |
+| E8 | | | |
+| E9 | | | |
+| E10 | | | |
+| E11 | | | |
+| E12 | | | |
+| E13 | | | |
+| E14 | | | |

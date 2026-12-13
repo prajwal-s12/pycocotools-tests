@@ -5,7 +5,7 @@ evaluation, so that a change that alters the computed mAP fails CI instead of sl
 
 **Behaviour the tests must pin** (rules in [cocoeval-spec.md](cocoeval-spec.md)):
 - At least one test per rule R1-R15. Each rule's corner cases appear in
-  [cocoeval-examples.md](cocoeval-examples.md) (E1-E11).
+  [cocoeval-examples.md](cocoeval-examples.md) (E1-E14).
 - Each test builds its own tiny COCO dataset in code: a few boxes on one or two images.
   Tests check `stats` (R13), and where a rule is about matching, `evalImgs` or `eval["precision"]`.
 - Expected values come from the spec, worked out by hand. **Never** take an expected value from

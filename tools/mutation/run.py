@@ -11,7 +11,7 @@ PythonAPI/pycocotools. So we build a throwaway workspace with the layout mutmut 
 and run mutmut there. The repository itself is never changed.
 
     python tools/mutation/run.py                     # measure tests/ -> reports/mutation/tests.json
-    python tools/mutation/run.py --label baseline    # same, saved under another name
+    python tools/mutation/run.py --label baseline    # upstream tests/test_cases.py only
     python tools/mutation/run.py --tests tools/mutation/smoke --label smoke
 
 Scope rules (fixed before any test is written, see specs/feature-1-bbox-tests.md):
@@ -160,8 +160,23 @@ def build_workspace(work: Path, test_dirs: list[Path]) -> None:
         shutil.rmtree(work)
     ignore = shutil.ignore_patterns("__pycache__", "*.pyc", "build")
     shutil.copytree(PKG, work / "pycocotools", ignore=ignore)
-    for d in test_dirs:
-        shutil.copytree(d, work / "tests", ignore=ignore, dirs_exist_ok=True)
+    for source in test_dirs:
+        destination = work / "tests"
+
+        if source.is_file():
+            destination.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, destination / source.name)
+
+        elif source.is_dir():
+            shutil.copytree(
+                source,
+                destination,
+                ignore=ignore,
+                dirs_exist_ok=True,
+            )
+
+        else:
+            raise FileNotFoundError(f"Test source does not exist: {source}")
     (work / "pyproject.toml").write_text(mutmut_config("tests/"))
     # Stop pytest from walking up to the repo's pytest.ini: its `pythonpath = PythonAPI` would
     # import the original package instead of the mutated copy.
@@ -298,13 +313,24 @@ def validate_mutation_result(
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--tests", action="append", type=Path, help="test directory (repeatable; default: tests)")
+    ap.add_argument(
+        "--tests", action="append", type=Path, help="test file or directory (repeatable; default: tests)"
+    )
     ap.add_argument("--label", default=None, help="report name (default: name of the first test dir)")
     ap.add_argument("--max-children", type=int, default=None)
     args = ap.parse_args()
     test_dirs = [(ROOT / t).resolve() for t in (args.tests or [Path("tests")])]
     label = args.label or test_dirs[0].name
+    if label == "baseline":
+        upstream_test = ROOT / "tests" / "test_cases.py"
 
+        if not upstream_test.is_file():
+            ap.error("Original upstream test file is missing.")
+
+        if args.tests and test_dirs != [upstream_test.resolve()]:
+            ap.error("Baseline must use only tests/test_cases.py.")
+
+        test_dirs = [upstream_test.resolve()]
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", label):
         ap.error("Experiment labels must contain only letters, digits, underscores or hyphens.")
 
