@@ -1,0 +1,6 @@
+# Lint only what this project writes. The upstream package code is not ours to restyle.
+include = ["tests/test_cocoeval*.py", "tests/conftest.py", "tools/**/*.py"]
+line-length = 110
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP"]

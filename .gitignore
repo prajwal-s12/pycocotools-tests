@@ -17,3 +17,12 @@ PythonAPI/pycocotools/mask.pyc
 
 dist/
 *.egg-info
+
+# course project (local build, venv, mutation workspaces)
+.venv/
+.mutation/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+PythonAPI/pycocotools/*.so
+PythonAPI/build/

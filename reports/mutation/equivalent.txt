@@ -1,0 +1,6 @@
+# Equivalent mutants: left out of the mutation score (see specs/feature-1-bbox-tests.md).
+# One mutant name per line, then '#' and the reason. Proposed by one of us, agreed by the other.
+# Only humans edit this file; the agent hooks block it.
+#
+# example (not a real entry):
+# pycocotools.cocoeval.xǁCOCOevalǁaccumulate__mutmut_42  # np.spacing(1) -> np.spacing(2): changes precision by 2e-16

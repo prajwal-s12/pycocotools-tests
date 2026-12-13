@@ -1,0 +1,63 @@
+{
+  "label": "baseline",
+  "date": "2026-12-10T12:48:34",
+  "git_commit": "2971b04",
+  "test_dirs": [
+    "tests"
+  ],
+  "seconds": 9.9,
+  "mutmut_exit": 1,
+  "note": "No test reached cocoeval.py, so mutmut stopped before running mutants.",
+  "mutants": 1178,
+  "totals": {
+    "not_run": 1178
+  },
+  "in_scope": {
+    "mutants": 934,
+    "not_run": 934,
+    "score": 0.0
+  },
+  "out_of_scope": {
+    "functions": [
+      "COCOeval.computeOks",
+      "Params.setKpParams"
+    ],
+    "mutants": 244
+  },
+  "score_all_mutants": 0.0,
+  "per_function": {
+    "COCOeval.__init__": {
+      "not_run": 23
+    },
+    "COCOeval._prepare": {
+      "not_run": 85
+    },
+    "COCOeval.accumulate": {
+      "not_run": 228
+    },
+    "COCOeval.computeIoU": {
+      "not_run": 61
+    },
+    "COCOeval.computeOks": {
+      "not_run": 149
+    },
+    "COCOeval.evaluate": {
+      "not_run": 59
+    },
+    "COCOeval.evaluateImg": {
+      "not_run": 186
+    },
+    "COCOeval.summarize": {
+      "not_run": 190
+    },
+    "Params.__init__": {
+      "not_run": 18
+    },
+    "Params.setDetParams": {
+      "not_run": 84
+    },
+    "Params.setKpParams": {
+      "not_run": 95
+    }
+  }
+}

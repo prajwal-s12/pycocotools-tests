@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(make test)",
+      "Bash(make lint)",
+      "Bash(make fmt)",
+      "Bash(make spec-refs)",
+      "Bash(make mutation)",
+      "Bash(make done)",
+      "Bash(.venv/bin/python -m pytest *)",
+      "Bash(git status)",
+      "Bash(git status *)",
+      "Bash(git diff)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Edit(./tests/test_cocoeval*.py)",
+      "Edit(./tests/conftest.py)",
+      "Edit(./tests/fixtures/**)",
+      "Edit(./PLAN.md)",
+      "Edit(./notes/**)",
+      "WebFetch(domain:numpy.org)",
+      "WebFetch(domain:docs.python.org)",
+      "WebFetch(domain:docs.pytest.org)",
+      "WebFetch(domain:cocodataset.org)"
+    ],
+    "ask": [
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git push *)",
+      "Bash(git switch *)",
+      "Bash(git checkout *)",
+      "Bash(.venv/bin/pip *)",
+      "Bash(pip *)",
+      "WebFetch",
+      "WebSearch"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Edit(./PythonAPI/**)",
+      "Edit(./common/**)",
+      "Edit(./specs/**)",
+      "Edit(./results/**)",
+      "Edit(./tools/**)",
+      "Edit(./.claude/**)",
+      "Edit(./reports/mutation/equivalent.txt)",
+      "Edit(./tests/test_cases.py)",
+      "Edit(./AGENTS.md)",
+      "Edit(./CLAUDE.md)",
+      "Bash(curl *)",
+      "Bash(wget *)",
+      "Bash(mutmut apply *)",
+      "Bash(git push --force *)",
+      "Bash(git reset --hard *)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.venv/bin/python \"$CLAUDE_PROJECT_DIR\"/tools/agent_hooks/hooks.py guard",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.venv/bin/python \"$CLAUDE_PROJECT_DIR\"/tools/agent_hooks/hooks.py lint",
+            "timeout": 60,
+            "statusMessage": "ruff: fixing and checking the edited test file"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.venv/bin/python \"$CLAUDE_PROJECT_DIR\"/tools/agent_hooks/hooks.py gate",
+            "timeout": 300,
+            "statusMessage": "Quality gate: tests, spec references, lint, protected files"
+          }
+        ]
+      }
+    ]
+  }
+}

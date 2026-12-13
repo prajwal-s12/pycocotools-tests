@@ -1,0 +1,75 @@
+{
+  "label": "smoke",
+  "date": "2026-12-10T12:48:05",
+  "git_commit": "2971b04",
+  "test_dirs": [
+    "tools/mutation/smoke"
+  ],
+  "seconds": 29.2,
+  "mutmut_exit": 0,
+  "note": "",
+  "mutants": 1178,
+  "totals": {
+    "survived": 388,
+    "killed": 546,
+    "no_tests": 244
+  },
+  "in_scope": {
+    "mutants": 934,
+    "survived": 388,
+    "killed": 546,
+    "score": 0.5846
+  },
+  "out_of_scope": {
+    "functions": [
+      "COCOeval.computeOks",
+      "Params.setKpParams"
+    ],
+    "mutants": 244
+  },
+  "score_all_mutants": 0.4635,
+  "per_function": {
+    "COCOeval.__init__": {
+      "survived": 13,
+      "killed": 10
+    },
+    "COCOeval._prepare": {
+      "survived": 55,
+      "killed": 30
+    },
+    "COCOeval.accumulate": {
+      "survived": 44,
+      "killed": 184
+    },
+    "COCOeval.computeIoU": {
+      "killed": 32,
+      "survived": 29
+    },
+    "COCOeval.computeOks": {
+      "no_tests": 149
+    },
+    "COCOeval.evaluate": {
+      "killed": 33,
+      "survived": 26
+    },
+    "COCOeval.evaluateImg": {
+      "killed": 116,
+      "survived": 70
+    },
+    "COCOeval.summarize": {
+      "survived": 97,
+      "killed": 93
+    },
+    "Params.__init__": {
+      "survived": 13,
+      "killed": 5
+    },
+    "Params.setDetParams": {
+      "survived": 41,
+      "killed": 43
+    },
+    "Params.setKpParams": {
+      "no_tests": 95
+    }
+  }
+}
