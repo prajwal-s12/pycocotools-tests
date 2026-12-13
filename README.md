@@ -89,6 +89,4 @@ They do not isolate Claude from the operating system.
 - Claude Code 2.1.331, Python 3.11.18, pip 26.3.1
 - [Direct dependencies](requirements-dev.txt) — NumPy 2.4.6, Cython 3.3.2, setuptools 84.2.1, pytest 9.2.0, mutmut 3.10.0, Ruff 0.17.6
 
-Prajwal Manjunath and Samyuktha Suresh · Agentic Coding · University of Konstanz · WS 2026/27
-
 Based on [ppwwyyxx/cocoapi](https://github.com/ppwwyyxx/cocoapi/tree/2971b0430e0990f119c60c8708ca66d4a5fed5d0) at `2971b04`. See [license](license.txt).
