@@ -18,24 +18,28 @@ Claude Code is only needed to generate tests.
 
 ### 1. Install and run the tests
 
-Replace `REPO_URL` and `COMMIT_HASH` with the repository URL and commit ID from the submission.
-Use a full clone so the integrity check can compare protected files against upstream commit `2971b04`.
+Use a full clone so Git can compare protected files against upstream commit `2971b04`.
+On macOS or Linux, replace `REPO_URL` with the HTTPS URL from GitHub’s **Code** menu.
+On Windows, use a Linux environment such as WSL with the project in its Linux filesystem.
 
 ```bash
 git clone REPO_URL pycocotools-tests
 cd pycocotools-tests
-git checkout COMMIT_HASH
+git rev-parse --short HEAD
 make setup
-make check-tools test lint integrity
+make m1
 ```
 
-Setup creates `.venv`, downloads dependencies and builds the C extension.
-The tests run offline on synthetic data. All checks above should pass.
+Setup installs the dependencies in `.venv` and builds the C extension. Tests run offline.
+For this S1 snapshot, expect 54 tooling checks and 25 project tests to pass, with zero
+protected files changed. The original mask test may emit a NumPy deprecation warning.
 
-### 2. Verify M1
+For a reproducibility check, share the commit ID, OS, Python version and final output.
+If setup fails, include the first error. No Claude account is needed for these steps.
+
+### 2. Reproduce the mutation score
 
 ```bash
-make m1
 make mutation
 ```
 
@@ -61,7 +65,7 @@ Paste this prompt into Claude Code.
 > Plan tests for any missing cases. Show the inputs and calculate each expected result.
 > Wait for approval before editing files.
 
-Review the calculations and requested permissions. If you approve, leave plan mode and ask Claude to save the plan in `PLAN.md` before writing tests. Repeat step 2 after any changes.
+Review the calculations and requested permissions. If you approve, leave plan mode and ask Claude to save the plan in `PLAN.md` before writing tests. Run `make m1` and repeat step 2 after any changes.
 
 ## Other checks
 
@@ -72,6 +76,8 @@ Review the calculations and requested permissions. If you approve, leave plan mo
 | `make spec-refs` | Validate test references to the rules |
 | `make spec-all` | Check that tests reference all 15 rules |
 | `make done` | Check tests, source integrity, all rule references and the 90% target |
+
+The reference run killed 600 of 934 in-scope mutants (64.24%). Running mutation testing regenerates `reports/mutation/tests.json`. Timing and commit metadata can differ. Keep local reruns out of commits unless updating the reference measurements.
 
 ## Agent permissions
 

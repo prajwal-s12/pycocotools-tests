@@ -26,3 +26,9 @@ __pycache__/
 .ruff_cache/
 PythonAPI/pycocotools/*.so
 PythonAPI/build/
+
+# Keep raw transcripts and local settings out of teammate test builds.
+/transcripts/
+/.claude/settings.local.json
+.env
+.env.*
