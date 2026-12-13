@@ -165,7 +165,11 @@ def run_gate() -> tuple[bool, str]:
     """The checks from specs/feature-1-bbox-tests.md that are fast enough for every stop."""
     problems = []
     protected = [f for f in changed_files() if not any(fnmatch.fnmatch(f, p) for p in EDITABLE_PATHS)]
-    protected = [f for f in protected if not f.startswith((".mutation/", "reports/mutation/"))]
+    # Allow temporary mutation workspaces and the generated test report.
+    # Baseline measurements and equivalent-mutant exclusions remain protected.
+    protected = [
+        f for f in protected if not f.startswith(".mutation/") and f != "reports/mutation/tests.json"
+    ]
     if protected:
         problems.append(
             "Files outside your allowlist changed (undo these or ask the human):\n  " + "\n  ".join(protected)

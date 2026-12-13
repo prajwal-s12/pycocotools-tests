@@ -137,3 +137,40 @@ def test_broken_payload_does_not_wedge_the_agent():
         [sys.executable, str(HOOKS), "guard"], input="{not json", capture_output=True, text=True, cwd=ROOT
     )
     assert r.returncode == 1 and "agent hook error" in r.stderr
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("reports/mutation/equivalent.txt", False),
+        ("reports/mutation/baseline.json", False),
+        ("reports/mutation/smoke.json", False),
+        ("reports/mutation/tests.json", True),
+        ("reports/mutation/unexpected.json", False),
+        (".mutation/tests/example.py", True),
+        ("tests/test_cocoeval_bbox.py", True),
+        ("PythonAPI/pycocotools/cocoeval.py", False),
+        ("specs/cocoeval-spec.md", False),
+    ],
+)
+def test_stop_gate_file_protection(monkeypatch, path, expected):
+    """Check stop-gate permissions independently of other quality checks."""
+
+    monkeypatch.setattr(
+        hooks,
+        "changed_files",
+        lambda: [path],
+    )
+
+    monkeypatch.setattr(
+        hooks,
+        "run",
+        lambda cmd: subprocess.CompletedProcess(cmd, 0, "", ""),
+    )
+
+    passed, message = hooks.run_gate()
+
+    assert passed is expected, message
+
+    if not expected:
+        assert path in message

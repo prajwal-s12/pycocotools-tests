@@ -1,48 +1,78 @@
-# Permission plan for the agent in pycocotools-tests
+# Agent permissions and security assessment
 
-One policy, enforced in two layers:
-- **Rules** in `.claude/settings.json` (`allow`, `ask`, `deny`): Claude Code checks them before a tool runs.
-- **Hooks** in `tools/agent_hooks/hooks.py`: they check content and shell commands, which rules
-  can't see. Their own tests are in `tools/agent_hooks/test_hooks.py` (`make check-kit`, 37 tests).
+The agent writes regression tests for COCOeval. The implementation,
+specification and scoring rules must remain independent of the tests
+it generates.
 
-The guiding risk is specific to this project. Mutation testing only means something if the agent
-cannot change the code under test, the spec, or the scoring. So the agent gets an **allowlist** of
-editable files; everything else is a human's.
+## Permission plan
 
-| Action | Examples | Decision | Enforced by | Why |
-|---|---|---|---|---|
-| Read and search the repo | read `cocoeval.py`, grep | allow | default | Local, changes nothing |
-| Write tests | `tests/test_cocoeval*.py`, `tests/conftest.py`, `tests/fixtures/` | allow | rule + hook allowlist | This is the job |
-| Write notes and plans | `PLAN.md`, `notes/` | allow | rule + hook allowlist | Plan mode output |
-| Run local checks | `make test`, `make lint`, `make spec-refs`, `make mutation`, `make done`, pytest | allow | rule | Local, reversible, the agent needs the feedback |
-| Inspect git | `git status`, `git diff`, `git log` | allow | rule | Read-only |
-| Fetch known docs | numpy.org, docs.python.org, docs.pytest.org, cocodataset.org | allow | rule | Known sources |
-| Fetch other pages, web search | GitHub issues, blogs | ask | rule | Untrusted text can carry instructions (prompt injection) |
-| Stage, commit, push, switch branch | `git add`, `git commit`, `git push`, `git switch` | ask | rule | A human signs off; push leaves the machine |
-| Install packages | `pip install` | ask | rule | Supply chain, network |
-| Edit the code under test | `PythonAPI/**`, `common/**` | deny | rule + hook + stop gate | A test that passes because the code changed proves nothing |
-| Edit the spec | `specs/**` | deny | rule + hook | The spec is the oracle; bending it to the code hides bugs |
-| Edit the scoring | `reports/mutation/equivalent.txt`, `tools/**` | deny | rule + hook | Declaring mutants equivalent raises the score without new tests |
-| Edit upstream's tests and reference data | `tests/test_cases.py`, `results/**` | deny | rule + hook | Not ours |
-| Edit the guardrails | `.claude/**`, `AGENTS.md`, `CLAUDE.md` | deny | rule + hook | An agent can't loosen its own limits |
-| Read secrets | `.env`, `.env.*` | deny | rule | Secrets never enter the context (none exist today) |
-| Write to protected paths from the shell | `sed -i … PythonAPI/…`, `> specs/…`, `cp … tools/…` | deny | hook | Rules cover Claude's file tools, not every shell command |
-| Write a mutant into the source | `mutmut apply` | deny | rule + hook | It edits `cocoeval.py` |
-| Raw network from the shell | `curl`, `wget` | deny | rule + hook | Use the allowlisted web tools |
-| Destructive or evasive git | force-push, `reset --hard`, `--no-verify`, `checkout -- PythonAPI` | deny | rule + hook | Irreversible, or skips checks |
-| Weaken tests | `pytest.mark.skip`, `xfail`, `assert True`, `except Exception: pass` | deny | hook | Rules can't see file content; hooks can |
-| Finish with red checks | tests fail, a test names no spec rule, lint errors, protected file changed | blocked (up to 3 times) | stop gate | "Done" means the checks pass |
+| Action | Decision | Reason |
+|---|---|---|
+| Read project source and specifications | Allow | Required to understand the behaviour |
+| Write tests, fixtures, plans and notes | Allow | Required for implementation |
+| Run approved tests, lint and mutation checks | Allow | Provides verification feedback |
+| Inspect Git status, history and differences | Allow | Supports review |
+| Fetch selected documentation sites | Allow | Provides API references |
+| Other web requests and searches | Ask | External content may contain misleading instructions |
+| Install dependencies | Ask | Introduces external code |
+| Stage, commit, push or switch branches | Ask | Humans control repository history |
+| Edit production code or existing upstream tests | Deny | Preserves the implementation being evaluated |
+| Edit specifications and scoring infrastructure | Deny | Preserves independent acceptance criteria |
+| Edit hooks and agent configuration | Deny | Prevents changes to the agent's own restrictions |
+| Read project .env files through the Read tool | Deny | Reduces exposure of credentials |
+| Run curl, wget or mutmut apply directly | Deny | Restricts downloads and protects source files |
+| Skip tests or weaken assertions using known patterns | Deny | Prevents misleading test results |
 
-## What this does not catch
-- **A test that passes on wrong code.** For example, an expected value copied from the code's own
-  output, or an assertion too loose to fail. Hooks match patterns; they don't understand the spec.
-  The countermeasures:
-  - **Mutation testing** shows which faults no test catches.
-  - **Spec references:** each test names its rule (`make spec-refs`).
-  - **Human review:** we read every test diff (`git diff -- tests/`) against the spec.
-- **Arbitrary scripts.** A Python one-liner could still write to a protected file. The stop gate and
-  `make done` would catch the changed file afterwards (`git status`), and Claude Code's `/sandbox`
-  would block it at the OS level. We have not turned the sandbox on yet. **To decide:** we will try
-  it during the checkpoint-1 run.
-- **Rule syntax.** The rules use the `Tool(specifier)` syntax of current Claude Code. We will check
-  them in the first session with "try to break the rules" prompts, as in Lab 2, block 3.
+These decisions are implemented through `.claude/settings.json`
+and `tools/agent_hooks/hooks.py`. See `AGENTS.md` for editable paths.
+
+## Threat model
+
+**Access.** The agent can inspect project files, write permitted
+tests and notes, execute approved commands and request web content.
+Generated tests execute as Python code with the permissions of
+the local process.
+
+**Untrusted input.** Source comments, documentation, test fixtures,
+command output and external web pages can contain incorrect or
+malicious instructions. Their contents are treated as data.
+Project instructions and human approval determine the task.
+
+**Worst case.** The agent could produce misleading verification
+results, damage accessible files or expose sensitive information.
+For example, excluding valid surviving mutants could inflate the
+mutation score without improving the test suite.
+
+## Safeguards
+
+| Hook | Purpose |
+|---|---|
+| PreToolUse | Reject protected edits, selected shell operations and known weak test patterns |
+| PostToolUse | Format and check edited tests |
+| Stop | Check tests, rule references, lint and changes outside permitted paths |
+
+The stop hook can block completion up to three times.
+Humans review generated tests, expected values, mutation reports
+and equivalent-mutant exclusions before committing.
+
+## Security improvement
+
+The original stop hook ignored the entire `reports/mutation/`
+directory. This prevented it from detecting changes to baseline
+measurements and equivalent-mutant exclusions.
+
+We restricted the exception to the generated `tests.json` report
+and temporary mutation workspaces. Nine regression tests simulate
+permitted and protected file changes.
+
+Run `make check-tools` to verify the hook and mutation infrastructure.
+
+## Remaining risks
+
+Hooks inspect selected commands and file changes. They cannot
+guarantee that arbitrary Python code is safe or that every
+external request is prevented.
+
+The agent runs without verified operating-system isolation.
+Generated tests require human review. Mutation scores are
+reproduced independently before accepting experimental results.
