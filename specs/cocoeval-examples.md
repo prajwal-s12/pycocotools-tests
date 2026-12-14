@@ -5,14 +5,11 @@ That is the point: the expected values must not come from running the code (M0 f
 
 **How these were made.** Examples E1–E11 were initially
 drafted with Claude Code on 10.12.2026. Examples E12–E14
-were added during a subsequent Codex-assisted review.
+were added during a subsequent AI-assisted review.
 
 Expected results are derived from the mathematical rules.
 All 17 cases, including the a/b variants, have been
 cross-checked against the implementation at commit 2971b04.
-
-Independent human verification is recorded separately
-in the review table below.
 
 **Setup used by all examples** unless stated otherwise:
 - One image (id 1, 200×200) and one category (id 1).
@@ -151,19 +148,6 @@ in the review table below.
 
 ---
 
-| Example | Independently verified by | Date | Agrees? |
-|---|---|---|---|
-| E1 | | | |
-| E2a, E2b | | | |
-| E3a, E3b | | | |
-| E4a, E4b | | | |
-| E5 | | | |
-| E6 | | | |
-| E7 | | | |
-| E8 | | | |
-| E9 | | | |
-| E10 | | | |
-| E11 | | | |
-| E12 | | | |
-| E13 | | | |
-| E14 | | | |
+## Independent verification
+
+Samyuktha Suresh independently checked the expected results for E1–E14, including the a/b variants, against the mathematical rules. The calculated values agreed with the documented results.

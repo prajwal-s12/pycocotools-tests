@@ -9,7 +9,7 @@ Develop a regression test suite for bounding-box evaluation in `pycocotools.coco
 The suite should detect changes that silently alter object detection metrics. We measure its effectiveness through mutation testing.
 Expected results are derived from the mathematical specification and hand-calculated examples. Existing implementation quirks are documented and tested explicitly.
 
-## 2. Acceptance criteria
+## 2. Final project acceptance criteria
 
 | Criterion              | Verification     | Target |
 |------------------------|------------------|--------|
@@ -19,7 +19,7 @@ Expected results are derived from the mathematical specification and hand-calcul
 | Rule coverage          | `make spec-all`  | All 15 rules referenced |
 | Traceability           | `make spec-refs` | Zero invalid or missing references |
 | Code quality           | `make lint`      | Exit code 0 |
-| Test runtime           | Timed pytest run | Under 10 seconds |
+| Test runtime           | `time .venv/bin/python -m pytest` | Under 10 seconds |
 
 Tests use small synthetic datasets constructed in memory, require no network access and introduce no additional test dependencies.
 

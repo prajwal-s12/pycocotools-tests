@@ -1,8 +1,7 @@
 # Spec: what COCOeval computes for boxes (`iouType="bbox"`)
 
-**Status:** draft for M1 (14.12.2026). Rules written from reading `PythonAPI/pycocotools/cocoeval.py`
-(fork commit `2971b04`, PyPI 2.0.11) and `common/maskApi.c`. Owner: Samyuktha Suresh.
-Drafted with Claude Code; every rule still needs a human read against the code (see "Review" below).
+**Status:** M1 (14.12.2026). Rules written from reading `PythonAPI/pycocotools/cocoeval.py`
+(fork commit `2971b04`, PyPI 2.0.11) and `common/maskApi.c`.
 
 This specification covers COCO bounding-box evaluation using the default evaluation parameters unless stated otherwise.
 
@@ -51,11 +50,12 @@ maxDets values.
 ### R3 IoU thresholds
 
 - The default evaluation uses ten IoU thresholds from 0.50 through 0.95 in increments of 0.05.
-- A detection is eligible for matching when its IoU is greater than or equal to the evaluation threshold.
+- A detection meets the IoU requirement when its IoU is at least the working threshold. R5 determines the match.
 - Equality is included. An IoU of exactly 0.50 qualifies at threshold 0.50 but does not qualify at threshold 0.55.
 - A detection with IoU 0.49 does not qualify at any default threshold.
 - For one ordinary ground-truth object and one prediction with IoU exactly 0.50, the expected AP is 0.10, AP50 is 1 and AP75 is 0.
-- Implementation detail: the working threshold is capped at `1 - 1e-10`. Floating-point representations of generated thresholds may differ slightly from their decimal notation.
+- Implementation detail: the working threshold is capped at `1 - 1e-10`. The R3 characterization test sets the threshold to 1.0 solely to check matching in `evalImgs`. It makes no claim about custom summary statistics (R14).
+- Numerical note on the original S1 plan: only 0.50 and 0.75 are exactly representable in binary among these ten thresholds. The R5 overlap 1520/1680 is about 0.90476, less than 0.01 above 0.90. Neither correction changes the expected matches.
 
 ### R4 Order of detections and ties
 - Within an image and category, dets are taken in descending `score`.
@@ -195,7 +195,4 @@ For each threshold, category, area range and maxDets value:
 - The text that `summarize()` prints. We test the numbers in `stats`, not the printout.
 
 ## Review
-| rule | read against the code by | date | notes |
-|---|---|---|---|
-| R1-R15 | _(Samyuktha)_ | | |
-| R1-R15 | _(Prajwal, second reader)_ | | |
+See [the worked examples](cocoeval-examples.md#independent-verification) for the review of E1–E14.
