@@ -15,7 +15,7 @@ Expected results are derived from the mathematical specification and hand-calcul
 |------------------------|------------------|--------|
 | Correctness            | `make test`      | All tests pass |
 | Mutation effectiveness | `make mutation`  | At least 90% in scope |
-| Source integrity       | `make integrity` | Zero protected files changed |
+| Source integrity       | `make integrity` | No changes in `PythonAPI/`, `common/` or `results/` |
 | Rule coverage          | `make spec-all`  | All 15 rules referenced |
 | Traceability           | `make spec-refs` | Zero invalid or missing references |
 | Code quality           | `make lint`      | Exit code 0 |

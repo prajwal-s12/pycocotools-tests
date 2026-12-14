@@ -1,97 +1,111 @@
 # COCOeval regression tests
 
-COCOeval measures how well predicted bounding boxes match labelled objects.
-Claude Code writes regression tests. We introduce small faults into a copy of
-`cocoeval.py` and measure how many the tests catch (mutation testing).
+COCOeval measures how well predicted bounding boxes match labelled objects. We use Claude Code to generate regression tests and evaluate their effectiveness through mutation testing. This involves introducing small faults into a copy of `cocoeval.py` and measuring how many of them the tests detect.
 
-- **M1** — Test box overlap (IoU), exact match thresholds and greedy matching (R2, R3, R5). Catch at least one fault in these rules.
-- **Final goal** — Test all 15 rules and achieve a mutation score of at least 90%.
+- **M1** — Test bounding-box overlap (IoU), threshold boundaries and greedy matching (R2, R3 and R5). Detect at least one relevant mutation.
+- **Final goal** — Cover all 15 rules and achieve a mutation score of at least 90%.
 
-[Project spec](SPEC.md)
-[15 rules](specs/cocoeval-spec.md)
+[Project specification](SPEC.md)
+[Evaluation rules](specs/cocoeval-spec.md)
 [Worked examples](specs/cocoeval-examples.md)
+[M1 report](M1.md)
 
 ## From clean clone to first agent run
 
-Requires Python 3.11, Git, Make and a C compiler. On macOS, the Xcode Command Line Tools provide the build tools.
-Claude Code is only needed to generate tests.
+### 1. Requirements
 
-### 1. Install and run the tests
+Python 3.11, Git, Make and a C compiler. On macOS, install the Xcode Command Line Tools. On Windows, use WSL.
 
-Use a full clone so Git can compare protected files against upstream commit `2971b04`.
-On Windows, use a Linux environment such as WSL with the project in its Linux filesystem.
+Claude Code is only required to generate new tests. All existing tests and verification commands can be run without it.
+
+### 2. Run the tests
+
+If using the submitted ZIP, extract it using `unzip` and skip the clone command. The Git history is included for source integrity checks.
+
+Alternatively, clone the repository.
 
 ```bash
 git clone https://github.com/prajwal-s12/pycocotools-tests.git
-cd pycocotools-tests
-git rev-parse --short HEAD
-make setup
-make m1
 ```
 
-Setup installs the dependencies in `.venv` and builds the C extension. Tests run offline.
-For this S1 snapshot, expect 54 tooling checks and 25 project tests to pass, with zero
-protected files changed. The original mask test may emit a NumPy deprecation warning.
-
-For a reproducibility check, share the commit ID, OS, Python version and final output.
-If setup fails, include the first error. No Claude account is needed for these steps.
-
-### 2. Reproduce the mutation score
+Run the following commands in order.
 
 ```bash
+cd pycocotools-tests
+git rev-parse HEAD
+make setup
+make m1
 make mutation
 ```
 
-`make m1` runs the setup checks again and verifies that tests reference R2, R3 and R5.
-It fails if those references are missing.
+`make setup` creates a virtual environment, installs the dependencies and builds the C extension. The tests use synthetic data and run offline.
 
-`make mutation` prints the score and writes details to `reports/mutation/tests.json`.
-The report marks faults as `killed` when a test catches them and `survived` when the tests miss them.
-For M1, search the report for `evaluateImg__mutmut_104`. Its status should be `killed`. The R3 test checks that IoU equal to 0.50 qualifies at 0.50.
+### 3. Expected results
 
-### 3. Run Claude Code (optional)
+| Check | Expected result |
+|---|---|
+| Tooling tests | 54 passed |
+| Project tests | 25 passed (4 upstream and 21 new) |
+| Rule references | R2, R3 and R5 |
+| Lint and formatting | Passed |
+| Changes to `PythonAPI/`, `common/` and `results/` | 0 |
+| Mutation score | 64.24% (600/934) |
 
-To generate tests, install Claude Code, sign in and start a fresh session from the project root.
-No MCP server is required. The S1 session exposed the Easel plugin, but the transcript records no calls to it. Its version was not recorded.
+The upstream mask test may produce a NumPy deprecation warning.
+
+The mutation report is available in `reports/mutation/tests.json`. A killed mutant indicates that the tests detected the fault. A surviving mutant indicates that the fault went undetected.
+
+For example, `evaluateImg__mutmut_104` changes the matching condition from `<` to `<=`, incorrectly rejecting detections whose IoU equals the threshold. The R3 test detects this change.
+
+### 4. Run the agent (optional)
+
+To generate additional tests, install Claude Code, sign in and start a new session from the project directory.
 
 ```bash
 claude --permission-mode plan --strict-mcp-config
 ```
 
-Paste this prompt into Claude Code.
+Example prompt:
 
-> Read the rules and examples in `specs/`. Review existing tests for R2, R3 and R5.
-> Plan tests for any missing cases. Show the inputs and calculate each expected result.
-> Wait for approval before editing files.
+> Read the specification and worked examples in `specs/`. Review the existing tests for R2, R3 and R5 and propose tests for any missing cases. Show how you calculated the expected results and wait for approval.
 
-Review the calculations and requested permissions. If you approve, leave plan mode and ask Claude to save the plan in `PLAN.md` before writing tests. Run `make m1` and repeat step 2 after any changes.
+Review the proposed plan and calculations. Once approved, leave plan mode and ask Claude to save the plan in `PLAN.md` before implementing the tests.
 
-## Other checks
+Run `make m1` and `make mutation` to verify the changes.
+
+## Additional commands
 
 | Command | Purpose |
 |---|---|
-| `make baseline` | Measure the original upstream tests alone |
-| `make check-kit` | Check the tooling and run a separate mutation experiment with sample tests |
-| `make spec-refs` | Validate test references to the rules |
-| `make spec-all` | Check that tests reference all 15 rules |
-| `make done` | Check tests, source integrity, all rule references and the 90% target |
+| `make test` | Run the regression tests |
+| `make lint` | Check code quality and formatting |
+| `make baseline` | Measure the mutation score of the upstream tests |
+| `make check-kit` | Verify the tooling and run the separate smoke tests |
+| `make integrity` | Compare the original source files against upstream commit `2971b04` |
+| `make spec-refs` | Check that tests reference valid specification rules |
+| `make spec-all` | Check that all 15 rules are referenced |
+| `make done` | Run the final project acceptance checks |
 
-The reference report records the starting commit `280f5f6`. The generated tests were committed afterwards in `66b1aa5`. The reference run killed 600 of 934 in-scope mutants (64.24%). Running mutation testing regenerates `reports/mutation/tests.json`. Timing and commit metadata can differ. Keep local reruns out of commits unless updating the reference measurements.
+`make spec-all` and `make done` are expected to fail at M1 since the remaining development slices are planned for M2.
 
 ## Agent permissions
 
-Claude may edit tests and planning notes. Humans commit changes.
-[Hooks](.claude/settings.json) guard protected files, format edited tests and run checks before Claude stops.
-They do not isolate Claude from the operating system.
+Claude can edit tests and planning notes. Hooks restrict changes to protected files, check edited tests and run verification checks before the agent stops. Commits and pushes are handled manually.
 
 [Agent rules](AGENTS.md)
 [Workflow](CLAUDE.md)
 [Permission policy](docs/permission-policy.md)
+[Hooks](.claude/settings.json)
 
 ## Development environment
 
-- macOS 27.2.1 (Apple Silicon), Git 2.54.0, GNU Make 3.81, Apple Clang 21.0.0
-- Claude Code 2.1.331 at planning start and 2.1.346 during implementation, Python 3.11.18, pip 26.3.1 in development and 26.2.2 in the reproduction environment
-- [Direct dependencies](requirements-dev.txt) — NumPy 2.4.6, Cython 3.3.2, setuptools 84.2.1, pytest 9.2.0, mutmut 3.10.0, Ruff 0.17.6
+- **System** — macOS 27.2.1 (Apple Silicon)
+- **Tools** — Git 2.54.0, GNU Make 3.81, Apple Clang 21.0.0
+- **Python** — 3.11.18, pip 26.3.1 (development) and 26.2.2 (reproduction)
+- **Agent** — Claude Code 2.1.331 (planning) and 2.1.346 (implementation)
+- **Dependencies** — NumPy 2.4.6, Cython 3.3.2, setuptools 84.2.1, pytest 9.2.0, mutmut 3.10.0 and Ruff 0.17.6
+- **MCP** — No MCP servers were required or used. The Easel plugin was available during S1, but its version was not recorded.
 
-Based on [ppwwyyxx/cocoapi](https://github.com/ppwwyyxx/cocoapi/tree/2971b0430e0990f119c60c8708ca66d4a5fed5d0) at `2971b04`. See [license](license.txt).
+[Pinned dependencies](requirements-dev.txt)
+
+Based on [ppwwyyxx/cocoapi](https://github.com/ppwwyyxx/cocoapi/tree/2971b0430e0990f119c60c8708ca66d4a5fed5d0) at commit `2971b04`. See [license](license.txt).
